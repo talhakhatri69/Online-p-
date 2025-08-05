@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Content Sharing Platform</title>
+    <style>
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background-color: #141414;
+            color: #fff;
+        }
+        .navbar {
+            background-color: #000;
+            padding: 10px;
+            text-align: center;
+        }
+        .navbar a {
+            color: #fff;
+            margin: 0 20px;
+            text-decoration: none;
+            font-size: 18px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 20px auto;
+            padding: 20px;
+        }
+        .upload-section {
+            margin: 20px 0;
+            text-align: center;
+        }
+        .upload-section input, .upload-section textarea {
+            padding: 10px;
+            background-color: #333;
+            color: #fff;
+            border: none;
+            border-radius: 5px;
+            margin: 5px;
+            width: 300px;
+        }
+        .upload-section button {
+            padding: 10px 20px;
+            background-color: #e50914;
+            color: #fff;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        .video-player {
+            margin: 20px 0;
+            text-align: center;
+        }
+        video {
+            max-width: 100%;
+            border-radius: 8px;
+        }
+        .content-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+            gap: 20px;
+        }
+        .content-card {
+            background-color: #222;
+            border-radius: 8px;
+            overflow: hidden;
+            cursor: pointer;
+        }
+        .content-card img {
+            width: 100%;
+            height: 300px; /* Larger thumbnails */
+            object-fit: contain; /* Full thumbnail visible */
+            background-color: #000; /* Black background for visibility */
+        }
+        .content-card p, .content-card h3 {
+            margin: 10px;
+            font-size: 16px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .message-section {
+            margin: 20px 0;
+        }
+        .message-section h2 {
+            text-align: center;
+        }
+        .message-card {
+            background-color: #222;
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 8px;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.9);
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+        .modal img {
+            max-width: 90%;
+            max-height: 90%;
+            border-radius: 8px;
+        }
+        .modal-close {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            color: #fff;
+            font-size: 30px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div class="navbar">
+        <a href="#">Home</a>
+        <a href="#">Categories</a>
+        <a href="#">Upload</a>
+    </div>
+    <div class="container">
+        <div class="upload-section">
+            <h2>Upload Content</h2>
+            <label for="messageUpload">Message:</label><br>
+            <textarea id="messageUpload" placeholder="Enter your message"></textarea><br>
+            <button onclick="uploadMessage()">Upload Message</button><br>
+            <label for="imageUpload">Select Image:</label><br>
+            <input type="file" id="imageUpload" accept="image/*"><br>
+            <label for="videoUpload">Select Video:</label><br>
+            <input type="file" id="videoUpload" accept="video/*"><br>
+            <label for="thumbnailUpload">Select Video Thumbnail (Image):</label><br>
+            <input type="file" id="thumbnailUpload" accept="image/*">
+        </div>
+        <div class="video-player">
+            <video id="videoPlayer" controls></video>
+        </div>
+        <div class="message-section">
+            <h2>Messages</h2>
+            <div id="messageGrid"></div>
+        </div>
+        <h2>Media Library</h2>
+        <div class="content-grid" id="contentGrid"></div>
+    </div>
+    <div class="modal" id="imageModal">
+        <span class="modal-close" onclick="closeModal()">&times;</span>
+        <img id="modalImage" src="" alt="Large Image">
+    </div>
+
+    <script>
+        const messageUpload = document.getElementById('messageUpload');
+        const imageUpload = document.getElementById('imageUpload');
+        const videoUpload = document.getElementById('videoUpload');
+        const thumbnailUpload = document.getElementById('thumbnailUpload');
+        const videoPlayer = document.getElementById('videoPlayer');
+        const contentGrid = document.getElementById('contentGrid');
+        const messageGrid = document.getElementById('messageGrid');
+        const imageModal = document.getElementById('imageModal');
+        const modalImage = document.getElementById('modalImage');
+        let contents = JSON.parse(localStorage.getItem('contents')) || [];
+        let messages = JSON.parse(localStorage.getItem('messages')) || [];
+
+        // Load saved content on page load
+        updateContentGrid();
+        updateMessageGrid();
+
+        // Handle image upload
+        imageUpload.addEventListener('change', () => {
+            const file = imageUpload.files[0];
+            if (file) {
+                const imageURL = URL.createObjectURL(file);
+                contents.push({ type: 'image', title: file.name, url: imageURL });
+                saveContent();
+                updateContentGrid();
+                imageUpload.value = '';
+            }
+        });
+
+        // Handle video and thumbnail upload
+        let pendingVideo = null;
+        let pendingThumbnail = null;
+
+        videoUpload.addEventListener('change', () => {
+            const file = videoUpload.files[0];
+            if (file) {
+                pendingVideo = URL.createObjectURL(file);
+                if (pendingThumbnail) {
+                    uploadVideo(file.name);
+                }
+            }
+        });
+
+        thumbnailUpload.addEventListener('change', () => {
+            const file = thumbnailUpload.files[0];
+            if (file) {
+                pendingThumbnail = URL.createObjectURL(file);
+                if (pendingVideo) {
+                    uploadVideo(videoUpload.files[0].name);
+                }
+            }
+        });
+
+        function uploadVideo(title) {
+            const thumbnail = pendingThumbnail || 'https://via.placeholder.com/250x150';
+            contents.push({ type: 'video', title: title, url: pendingVideo, thumbnail: thumbnail });
+            saveContent();
+            updateContentGrid();
+            videoPlayer.src = pendingVideo;
+            videoPlayer.play();
+            videoUpload.value = '';
+            thumbnailUpload.value = '';
+            pendingVideo = null;
+            pendingThumbnail = null;
+        }
+
+        // Handle message upload
+        function uploadMessage() {
+            const message = messageUpload.value.trim();
+            if (message) {
+                messages.push({ text: message });
+                saveMessages();
+                updateMessageGrid();
+                messageUpload.value = '';
+            }
+        }
+
+        // Save to localStorage
+        function saveContent() {
+            localStorage.setItem('contents', JSON.stringify(contents));
+        }
+
+        function saveMessages() {
+            localStorage.setItem('messages', JSON.stringify(messages));
+        }
+
+        // Update content grid (images and videos)
+        function updateContentGrid() {
+            contentGrid.innerHTML = '';
+            contents.forEach((content, index) => {
+                const contentCard = document.createElement('div');
+                contentCard.className = 'content-card';
+                contentCard.innerHTML = `
+                    <img src="${content.type === 'video' ? content.thumbnail : content.url}" alt="${content.title}">
+                    <h3>${content.title}</h3>
+                `;
+                contentCard.addEventListener('click', () => {
+                    if (content.type === 'video') {
+                        videoPlayer.src = content.url;
+                        videoPlayer.play();
+                    } else {
+                        modalImage.src = content.url;
+                        imageModal.style.display = 'flex';
+                    }
+                });
+                contentGrid.appendChild(contentCard);
+            });
+        }
+
+        // Update message grid
+        function updateMessageGrid() {
+            messageGrid.innerHTML = '';
+            messages.forEach((message) => {
+                const messageCard = document.createElement('div');
+                messageCard.className = 'message-card';
+                messageCard.innerHTML = `<p>${message.text}</p>`;
+                messageGrid.appendChild(messageCard);
+            });
+        }
+
+        // Close image modal
+        function closeModal() {
+            imageModal.style.display = 'none';
+        }
+    </script>
+</body>
+</html>
+
+<script type="text/javascript">
+	atOptions = {
+		'key' : '8e481dd3cafb31bd830e5fc6fb501450',
+		'format' : 'iframe',
+		'height' : 250,
+		'width' : 300,
+		'params' : {}
+	};
+</script>
+<script type="text/javascript" src="//www.highperformanceformat.com/8e481dd3cafb31bd830e5fc6fb501450/invoke.js"></script>
+<script type="text/javascript">
+	atOptions = {
+		'key' : '8e481dd3cafb31bd830e5fc6fb501450',
+		'format' : 'iframe',
+		'height' : 250,
+		'width' : 300,
+		'params' : {}
+	};
+</script>
+<script type="text/javascript" src="//www.highperformanceformat.com/8e481dd3cafb31bd830e5fc6fb501450/invoke.js"></script>
+
+<script async="async" data-cfasync="false" src="//pl26765518.profitableratecpm.com/9293f8a28140c43cede8524408ad6b81/invoke.js"></script>
+<div id="container-9293f8a28140c43cede8524408ad6b81"></div>
